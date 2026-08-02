@@ -17,6 +17,15 @@ export interface UseReactionsReturn {
   send: (emoji: string) => boolean;
 }
 
+/**
+ * Creates a reaction instance on mount and destroys it on unmount.
+ *
+ * @example
+ * const { reactions, send } = useReactions({
+ *   transport: () => websocketTransport({ url: "wss://example.com/reactions" }),
+ *   selfId: user.id,
+ * });
+ */
 export function useReactions(options: UseReactionsOptions): UseReactionsReturn {
   const reactions = shallowRef<ReactionsInstance | null>(null);
   const list = shallowRef<readonly FlyingReaction[]>([]);
@@ -51,6 +60,13 @@ export function useReactions(options: UseReactionsOptions): UseReactionsReturn {
   };
 }
 
+/**
+ * Overlay of flying reactions. The default slot replaces a particle's content
+ * (an `<img>` for custom emojis, say), the `label` slot replaces the caption pill.
+ *
+ * @example
+ * <LiveReactions :reactions="reactions" :label="r => names[r.senderId]" />
+ */
 export const LiveReactions = defineComponent({
   name: "LiveReactions",
   props: {
