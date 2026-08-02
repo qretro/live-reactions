@@ -284,11 +284,17 @@ export function createReactions(options: ReactionsOptions): ReactionsInstance {
     live = live.filter(item => item.key !== cluster.key);
     notify();
 
+    // The balloon held reactions from several people, so hand its particles back around
+    // them — a caption naming one sender for all of them would be a lie.
+    const senders = [...window.senders];
+
     for (let i = 0; i < cluster.count; i++) {
+      const senderId = senders[i % senders.length] ?? cluster.senderId;
+
       enqueue({
         emoji,
-        senderId: cluster.senderId,
-        self: cluster.self,
+        senderId,
+        self: senderId === selfId,
         from: { x: cluster.x, burst },
       });
     }

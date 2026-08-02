@@ -43,7 +43,10 @@ const reactions = createReactions({
   durationMs: [2000, 3500],
 });
 
-renderReactions({ reactions });
+renderReactions({
+  reactions,
+  label: reaction => reaction.senderId.charAt(0).toUpperCase() + reaction.senderId.slice(1),
+});
 
 let sent = 0;
 let blocked = 0;
