@@ -105,7 +105,13 @@ export const LiveReactions = defineComponent({
         list.value.map((reaction) => {
           const caption = props.label?.(reaction);
 
-          return h("div", { key: reaction.key, class: "lr-reaction", style: reactionStyle(reaction) }, [
+          return h("div", {
+            "key": reaction.key,
+            "class": "lr-reaction",
+            "data-state": reaction.state,
+            "data-count": reaction.count,
+            "style": reactionStyle(reaction),
+          }, [
             h("span", slots.default ? slots.default({ reaction }) : reaction.emoji),
             slots.label
               ? h("span", { class: "lr-label" }, slots.label({ reaction }))

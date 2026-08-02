@@ -1,7 +1,7 @@
 {
   "name": "live-reactions",
   "type": "module",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "packageManager": "pnpm@10.33.0",
   "description": "Google Meet-style flying emoji reactions for any web app: send a reaction over Laravel Echo, raw WebSocket, BroadcastChannel or your own channel. Rate limiting, aggregation and TTL included. Zero dependencies, no SaaS. Vanilla, Vue and React bindings.",
   "license": "MIT",

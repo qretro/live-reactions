@@ -80,6 +80,41 @@ test.describe("two participants over a websocket relay", () => {
     await bob.context().close();
   });
 
+  test("one person tapping repeatedly never builds a balloon", async ({ browser }) => {
+    const room = "e2e-solo";
+    const ann = await participant(browser, "ann", { room, burst: 10, perSecond: 10 });
+    const bob = await participant(browser, "bob", { room });
+
+    for (let i = 0; i < 4; i++)
+      await press(ann, "👍");
+
+    await expect(bob.locator(".lr-reaction[data-state=flying]")).toHaveCount(4);
+    await expect(bob.locator(".lr-reaction[data-state=gathering]")).toHaveCount(0);
+
+    await ann.context().close();
+    await bob.context().close();
+  });
+
+  test("a second participant turns the same emoji into a growing balloon", async ({ browser }) => {
+    const room = "e2e-cluster";
+    const ann = await participant(browser, "ann", { room, burst: 10, perSecond: 10 });
+    const bob = await participant(browser, "bob", { room, burst: 10, perSecond: 10 });
+
+    await press(ann, "👍");
+    await press(bob, "👍");
+
+    // ann sees bob join in: one growing node instead of a second particle
+    const cluster = ann.locator(".lr-reaction[data-state=gathering]");
+    await expect(cluster).toHaveCount(1);
+    await expect(cluster).toHaveAttribute("data-count", "2");
+
+    await press(bob, "👍");
+    await expect(cluster).toHaveAttribute("data-count", "3");
+
+    await ann.context().close();
+    await bob.context().close();
+  });
+
   test("rooms are isolated", async ({ browser }) => {
     const ann = await participant(browser, "ann", { room: "e2e-room-a" });
     const bob = await participant(browser, "bob", { room: "e2e-room-b" });

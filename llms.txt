@@ -18,6 +18,10 @@ Three pieces, composed by the caller:
 
 The reaction bar is NOT part of the package: build it from your own design system and call `send(emoji)`.
 
+## Clustering (Google Meet's emoji balloon)
+
+The same emoji from at least TWO different participants inside `clusterMs` piles into ONE node that grows with each addition (`state: "gathering"`, `count` rising, `scale` following it). One participant tapping repeatedly never builds a balloon — their reactions fly separately, as in Meet; the balloon opens only when a second participant joins in. The node is replaced by `count` separate particles when the window ends, or earlier — scattered wide — when `count` reaches `burstAt`. Renderers expose the state as `data-state` and `data-count` attributes; style `.lr-reaction[data-state=gathering]` to decorate a cluster (for example `::after { content: "×" attr(data-count) }`). Set `clusterMs: 0` when every reaction must fly separately.
+
 ## Decision rules
 
 - Transport: app already uses Laravel Echo → `echoTransport` (the channel MUST be private or presence — client events are rejected on public channels); any WebSocket endpoint available → `websocketTransport`; demo or no backend → `broadcastTransport`.
@@ -36,6 +40,8 @@ interface ReactionsOptions {
   transport: ReactionTransport;       // required
   selfId: string;                     // required
   origin?: Origin;                    // default "random"
+  clusterMs?: number;                 // default 700 — window identical reactions gather in; 0 disables clustering
+  burstAt?: number;                   // default 5 — cluster size that pops it early
   rate?: { burst?: number; perSecond?: number };  // default { burst: 5, perSecond: 2 }
   staggerMs?: number;                 // default 90 — minimum gap between two particles
   maxConcurrent?: number;             // default 40 — particles in flight
@@ -62,9 +68,11 @@ interface FlyingReaction {
   self: boolean;      // true when this client sent it
   x: number;          // normalized 0..1 start position
   duration: number;   // ms
-  drift: number;      // -1..1 horizontal drift
-  scale: number;
+  drift: number;      // -1..1 horizontal drift (wider for particles thrown by a burst)
+  scale: number;      // grows with count while gathering
   startedAt: number;
+  state: "gathering" | "flying";
+  count: number;      // reactions held by a gathering cluster; 1 once flying
 }
 
 // Where particles start, resolved by the RECEIVER (never sent over the wire)

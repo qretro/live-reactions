@@ -121,6 +121,21 @@ renderReactions({
 
 For an avatar or any other markup in the pill, use the `#label` slot (Vue) or `renderLabel` (React) — the built-in pill stays, only its content is yours.
 
+## When everyone reacts at once
+
+Google Meet does not show ten separate 👍 when ten people press it — identical reactions pile into one emoji balloon that wiggles and grows with every addition, and once it reaches a threshold it pops. This package does the same, on by default:
+
+```ts
+createReactions({
+  clusterMs: 700, // window the same emoji gathers in; 0 turns clustering off
+  burstAt: 5, // balloon size that pops it early, scattering the reactions wide
+});
+```
+
+**It takes more than one person.** One participant tapping the same emoji over and over gets no balloon — their reactions simply fly, one after another, exactly as in Meet. The balloon appears the moment a *second* participant reacts with the same emoji inside the window, and every reaction after that swells it.
+
+A balloon is a normal entry in the snapshot with `state: "gathering"` and a `count` — one node whose scale grows, exposed as `data-state` and `data-count` on the element. When it lets go, that node disappears and `count` particles take off from its spot: in a straight-ish line if the window simply ended, thrown outwards if it popped at `burstAt`.
+
 ## Where they fly from
 
 `origin` picks the horizontal start, on the receiving side:
@@ -176,6 +191,8 @@ createReactions({
   selfId: user.id, // required; incoming messages carrying it are ignored
   origin: "random", // anchor, { at, spread } or (senderId) => number — see above
   rate: { burst: 5, perSecond: 2 }, // token bucket on sending
+  clusterMs: 700, // window identical reactions gather in; 0 turns clustering off
+  burstAt: 5, // cluster size that pops it early
   staggerMs: 90, // minimum gap between two particles
   maxConcurrent: 40, // particles in flight
   maxQueue: 60, // reactions waiting to be released
@@ -208,6 +225,11 @@ The renderer injects one stylesheet and reads per-particle values from custom pr
   --lr-rise: 80vh; /* how far it travels up */
   --lr-label-background: rgba(0, 0, 0, 0.55);
   --lr-label-color: #fff;
+}
+
+/* a cluster while it is still gathering */
+.lr-reaction[data-state="gathering"]::after {
+  content: "×" attr(data-count);
 }
 ```
 

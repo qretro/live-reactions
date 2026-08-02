@@ -34,7 +34,7 @@ describe("renderReactions", () => {
 
   it("paints a particle per reaction and carries its animation values", async () => {
     const { transport, emit } = mockTransport();
-    const reactions = createReactions({ transport, selfId: "me", durationMs: [3000, 3000] });
+    const reactions = createReactions({ transport, selfId: "me", clusterMs: 0, durationMs: [3000, 3000] });
     const renderer = renderReactions({ reactions });
 
     emit(reactionMessage("them", "👍"));
@@ -51,7 +51,7 @@ describe("renderReactions", () => {
 
   it("removes a particle once it expires", async () => {
     const { transport, emit } = mockTransport();
-    const reactions = createReactions({ transport, selfId: "me", durationMs: [30, 30], sweepMs: 10 });
+    const reactions = createReactions({ transport, selfId: "me", clusterMs: 0, durationMs: [30, 30], sweepMs: 10 });
     renderReactions({ reactions });
 
     emit(reactionMessage("them", "👍"));
@@ -65,7 +65,7 @@ describe("renderReactions", () => {
 
   it("treats a custom emoji as text, never as markup", async () => {
     const { transport, emit } = mockTransport();
-    const reactions = createReactions({ transport, selfId: "me" });
+    const reactions = createReactions({ transport, selfId: "me", clusterMs: 0 });
     renderReactions({ reactions });
 
     emit(reactionMessage("them", "<img src=x onerror=alert(1)>"));
@@ -78,7 +78,7 @@ describe("renderReactions", () => {
 
   it("captions a particle with the sender's name", async () => {
     const { transport, emit } = mockTransport();
-    const reactions = createReactions({ transport, selfId: "me" });
+    const reactions = createReactions({ transport, selfId: "me", clusterMs: 0 });
     const names: Record<string, string> = { them: "Alex Manthei" };
     renderReactions({ reactions, label: reaction => names[reaction.senderId] });
 
@@ -90,7 +90,7 @@ describe("renderReactions", () => {
 
   it("leaves the caption out when the app returns nothing", async () => {
     const { transport, emit } = mockTransport();
-    const reactions = createReactions({ transport, selfId: "me" });
+    const reactions = createReactions({ transport, selfId: "me", clusterMs: 0 });
     renderReactions({ reactions, label: () => undefined });
 
     emit(reactionMessage("them", "👍"));
@@ -99,9 +99,54 @@ describe("renderReactions", () => {
     expect(document.querySelector(".lr-label")).toBeNull();
   });
 
+  it("grows one node while identical reactions gather, then swaps it for the burst", async () => {
+    const { transport, emit } = mockTransport();
+    const reactions = createReactions({
+      transport,
+      selfId: "me",
+      clusterMs: 10_000,
+      burstAt: 3,
+      staggerMs: 0,
+    });
+    renderReactions({ reactions });
+
+    emit(reactionMessage("a", "👍"));
+    emit(reactionMessage("b", "👍"));
+    await nextFrame();
+
+    const cluster = document.querySelector<HTMLElement>(".lr-reaction[data-state=gathering]");
+    expect(cluster?.dataset.count).toBe("2");
+    expect(Number(cluster?.style.getPropertyValue("--lr-scale"))).toBeGreaterThan(1);
+
+    emit(reactionMessage("c", "👍"));
+    await nextFrame();
+
+    const nodes = [...document.querySelectorAll<HTMLElement>(".lr-reaction")];
+    expect(nodes.every(node => node.dataset.state === "flying")).toBe(true);
+  });
+
+  it("keeps the caption in step with a growing cluster", async () => {
+    const { transport, emit } = mockTransport();
+    const reactions = createReactions({ transport, selfId: "me", clusterMs: 10_000, burstAt: 100 });
+    renderReactions({ reactions, label: reaction => `Ann +${reaction.count - 1}` });
+
+    emit(reactionMessage("a", "👍"));
+    emit(reactionMessage("b", "👍"));
+    await nextFrame();
+
+    const caption = () =>
+      document.querySelector("[data-state=gathering] .lr-label")?.textContent;
+
+    expect(caption()).toBe("Ann +1");
+
+    emit(reactionMessage("c", "👍"));
+    await nextFrame();
+    expect(caption()).toBe("Ann +2");
+  });
+
   it("lets the app render its own particle content", async () => {
     const { transport, emit } = mockTransport();
-    const reactions = createReactions({ transport, selfId: "me" });
+    const reactions = createReactions({ transport, selfId: "me", clusterMs: 0 });
     renderReactions({
       reactions,
       render: (reaction) => {

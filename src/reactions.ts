@@ -11,6 +11,14 @@ export interface ReactionsOptions {
   selfId: string;
   origin?: Origin;
   rate?: RateLimit;
+  /**
+   * Window in which the same emoji from *different* participants gathers into one growing
+   * balloon, the way Google Meet does. One person tapping repeatedly never builds a balloon.
+   * 0 turns clustering off.
+   */
+  clusterMs?: number;
+  /** balloon size that pops it early, scattering the reactions instead of releasing them in a line */
+  burstAt?: number;
   /** minimum gap between two particles leaving the queue, so a burst does not start as one clump */
   staggerMs?: number;
   /** upper bound on particles in flight — a flooding client cannot grow the list past it */
@@ -39,6 +47,20 @@ interface Queued {
   emoji: string;
   senderId: string;
   self: boolean;
+  /** set when the particle comes out of a burst — it starts near the cluster and flies wider */
+  from?: { x: number; burst: boolean };
+}
+
+/**
+ * What is known about one emoji inside the current window. It only turns into a visible
+ * balloon once a second participant joins in — one person tapping repeatedly is just
+ * that person's reactions flying, exactly as Meet behaves.
+ */
+interface Window {
+  senders: Set<string>;
+  timer: ReturnType<typeof setTimeout>;
+  count: number;
+  cluster: FlyingReaction | null;
 }
 
 const EMPTY: readonly FlyingReaction[] = Object.freeze([]);
@@ -49,6 +71,8 @@ export function createReactions(options: ReactionsOptions): ReactionsInstance {
     selfId,
     origin = "random",
     rate,
+    clusterMs = 700,
+    burstAt = 5,
     staggerMs = 90,
     maxConcurrent = 40,
     maxQueue = 60,
@@ -61,6 +85,7 @@ export function createReactions(options: ReactionsOptions): ReactionsInstance {
   const bucket = tokenBucket(rate);
   const listeners = new Set<() => void>();
   const queue: Queued[] = [];
+  const windows = new Map<string, Window>();
 
   let live: FlyingReaction[] = [];
   let enabled = options.enabled ?? true;
@@ -108,7 +133,9 @@ export function createReactions(options: ReactionsOptions): ReactionsInstance {
 
   const sweep = (): void => {
     const now = Date.now();
-    const kept = live.filter(reaction => now - reaction.startedAt < reaction.duration);
+    const kept = live.filter(
+      reaction => reaction.state === "gathering" || now - reaction.startedAt < reaction.duration,
+    );
 
     if (kept.length !== live.length) {
       live = kept;
@@ -136,20 +163,29 @@ export function createReactions(options: ReactionsOptions): ReactionsInstance {
       return;
 
     const spread = maxDuration - minDuration;
+    // A burst throws its reactions outwards; a lone one only drifts a little.
+    const drift = (Math.random() * 2 - 1) * (next.from?.burst ? 2.5 : 1);
     live.push({
       key: `r${++seq}`,
       emoji: next.emoji,
       senderId: next.senderId,
       self: next.self,
-      x: resolveOrigin(origin, next.senderId),
+      x: next.from?.x ?? resolveOrigin(origin, next.senderId),
       duration: minDuration + Math.random() * spread,
-      drift: Math.random() * 2 - 1,
+      drift,
       scale: 0.9 + Math.random() * 0.25,
       startedAt: Date.now(),
+      state: "flying",
+      count: 1,
     });
 
-    if (live.length > maxConcurrent)
-      live.shift();
+    if (live.length > maxConcurrent) {
+      // Drop the oldest particle, never a cluster: a cluster still owns a timer and would
+      // later release reactions from a node the viewer can no longer see.
+      const oldest = live.findIndex(item => item.state === "flying");
+      if (oldest !== -1)
+        live.splice(oldest, 1);
+    }
 
     lastReleasedAt = Date.now();
     startSweep();
@@ -172,12 +208,130 @@ export function createReactions(options: ReactionsOptions): ReactionsInstance {
     releaseTimer = setTimeout(release, wait);
   }
 
-  const enqueue = (item: Queued): void => {
+  function enqueue(item: Queued): void {
     if (queue.length >= maxQueue)
       return;
 
     queue.push(item);
     schedule();
+  }
+
+  /** Replaces a cluster's entry in `live` so subscribers see a new object, not a mutated one. */
+  function repaintCluster(cluster: FlyingReaction): void {
+    live = live.map(reaction => (reaction.key === cluster.key ? cluster : reaction));
+    notify();
+  }
+
+  /** Grows the balloon by one and pops it early once it holds `burstAt` reactions. */
+  function addToCluster(window: Window, item: Queued): void {
+    const cluster = window.cluster;
+    if (!cluster)
+      return;
+
+    window.count++;
+    window.cluster = {
+      ...cluster,
+      count: window.count,
+      // The balloon swells with every addition, then stops growing so it cannot fill the screen.
+      scale: 1 + Math.min(window.count - 1, 6) * 0.12,
+      self: cluster.self || item.self,
+    };
+    repaintCluster(window.cluster);
+
+    if (window.count >= burstAt)
+      closeWindow(item.emoji, true);
+  }
+
+  /** Opens the balloon the moment a second participant reacts with the same emoji. */
+  function openCluster(window: Window, item: Queued): void {
+    window.cluster = {
+      key: `c${++seq}`,
+      emoji: item.emoji,
+      senderId: item.senderId,
+      self: item.self,
+      x: resolveOrigin(origin, item.senderId),
+      duration: minDuration,
+      drift: 0,
+      scale: 1.12,
+      startedAt: Date.now(),
+      state: "gathering",
+      // The reaction that opened it plus the one already seen from someone else.
+      count: 2,
+    };
+    window.count = 2;
+
+    live.push(window.cluster);
+    startSweep();
+    notify();
+
+    if (window.count >= burstAt)
+      closeWindow(item.emoji, true);
+  }
+
+  /** The window ends: a balloon, if there is one, lets its reactions take off from its spot. */
+  function closeWindow(emoji: string, burst: boolean): void {
+    const window = windows.get(emoji);
+    if (!window)
+      return;
+
+    clearTimeout(window.timer);
+    windows.delete(emoji);
+
+    const cluster = window.cluster;
+    if (!cluster)
+      return;
+
+    live = live.filter(item => item.key !== cluster.key);
+    notify();
+
+    for (let i = 0; i < cluster.count; i++) {
+      enqueue({
+        emoji,
+        senderId: cluster.senderId,
+        self: cluster.self,
+        from: { x: cluster.x, burst },
+      });
+    }
+  }
+
+  const accept = (item: Queued): void => {
+    if (clusterMs <= 0) {
+      enqueue(item);
+      return;
+    }
+
+    const window = windows.get(item.emoji);
+
+    if (!window) {
+      // A flood of distinct emojis would otherwise open a window per emoji.
+      if (windows.size < maxConcurrent) {
+        windows.set(item.emoji, {
+          senders: new Set([item.senderId]),
+          timer: setTimeout(closeWindow, clusterMs, item.emoji, false),
+          count: 1,
+          cluster: null,
+        });
+      }
+
+      enqueue(item);
+      return;
+    }
+
+    if (window.cluster) {
+      window.senders.add(item.senderId);
+      addToCluster(window, item);
+      return;
+    }
+
+    // Same person tapping again — no balloon, their reactions simply fly.
+    if (window.senders.has(item.senderId)) {
+      window.count++;
+      enqueue(item);
+      return;
+    }
+
+    window.senders.add(item.senderId);
+    openCluster(window, item);
   };
 
   const clear = (): void => {
@@ -186,6 +340,8 @@ export function createReactions(options: ReactionsOptions): ReactionsInstance {
       clearTimeout(releaseTimer);
       releaseTimer = null;
     }
+    for (const window of windows.values()) clearTimeout(window.timer);
+    windows.clear();
     stopSweep();
 
     if (live.length > 0) {
@@ -206,7 +362,7 @@ export function createReactions(options: ReactionsOptions): ReactionsInstance {
     if (!id || id === selfId)
       return;
 
-    enqueue({ emoji: message.e, senderId: id, self: false });
+    accept({ emoji: message.e, senderId: id, self: false });
   };
 
   const unsubscribeTransport = transport.onMessage(ingest);
@@ -220,7 +376,7 @@ export function createReactions(options: ReactionsOptions): ReactionsInstance {
       if (!bucket.take())
         return false;
 
-      enqueue({ emoji, senderId: selfId, self: true });
+      accept({ emoji, senderId: selfId, self: true });
 
       try {
         transport.send(reactionMessage(selfId, emoji));

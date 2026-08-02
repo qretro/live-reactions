@@ -92,9 +92,11 @@ export function LiveReactions(props: LiveReactionsProps): ReactElement | null {
       return createElement(
         "div",
         {
-          key: reaction.key,
-          className: "lr-reaction",
-          style: reactionStyle(reaction) as CSSProperties,
+          "key": reaction.key,
+          "className": "lr-reaction",
+          "data-state": reaction.state,
+          "data-count": reaction.count,
+          "style": reactionStyle(reaction) as CSSProperties,
         },
         createElement("span", { key: "body" }, children ? children(reaction) : reaction.emoji),
         renderLabel

@@ -12,4 +12,4 @@ export { echoTransport } from "./transports/echo";
 export type { EchoTransportOptions, EchoWhisperChannel } from "./transports/echo";
 export { websocketTransport } from "./transports/websocket";
 export type { WebSocketTransportOptions } from "./transports/websocket";
-export type { FlyingReaction, ReactionTransport } from "./types";
+export type { FlyingReaction, ReactionState, ReactionTransport } from "./types";
