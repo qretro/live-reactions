@@ -23,6 +23,10 @@ export interface EchoTransportOptions {
  *
  * Echo's `stopListeningForWhisper(event)` drops every listener of an event on the channel,
  * so give this transport an `event` name of its own if the app whispers the same event elsewhere.
+ *
+ * @example
+ * const channel = window.Echo.join(`board.${boardId}`);
+ * const reactions = createReactions({ transport: echoTransport({ channel }), selfId: user.id });
  */
 export function echoTransport(options: EchoTransportOptions): ReactionTransport {
   const { channel, event = "reaction" } = options;

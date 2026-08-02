@@ -19,6 +19,15 @@ export interface UseReactionsReturn {
   send: (emoji: string) => boolean;
 }
 
+/**
+ * Creates a reaction instance on mount and destroys it on unmount.
+ *
+ * @example
+ * const { reactions, send } = useReactions({
+ *   transport: () => websocketTransport({ url: "wss://example.com/reactions" }),
+ *   selfId: user.id,
+ * });
+ */
 export function useReactions(options: UseReactionsOptions): UseReactionsReturn {
   const { transport, ...rest } = options;
   const [instance, setInstance] = useState<ReactionsInstance | null>(null);
@@ -64,6 +73,13 @@ export interface LiveReactionsProps {
   children?: (reaction: FlyingReaction) => ReactNode;
 }
 
+/**
+ * Overlay of flying reactions. `children` replaces a particle's content
+ * (an `<img>` for custom emojis, say), `renderLabel` replaces the caption pill.
+ *
+ * @example
+ * <LiveReactions reactions={reactions} label={r => names[r.senderId]} />
+ */
 export function LiveReactions(props: LiveReactionsProps): ReactElement | null {
   const { reactions, label, renderLabel, inline = false, zIndex = 50, children } = props;
 

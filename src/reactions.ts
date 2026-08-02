@@ -6,10 +6,13 @@ import { resolveOrigin } from "./origin";
 import { MAX_EMOJI_LENGTH, parseMessage, reactionMessage } from "./protocol";
 
 export interface ReactionsOptions {
+  /** Where messages travel: a built-in transport or any `{ send, onMessage }` object. */
   transport: ReactionTransport;
   /** id of the local participant; incoming messages carrying it are ignored */
   selfId: string;
+  /** Horizontal start of a particle, resolved on the receiving side. Default `"random"`. */
   origin?: Origin;
+  /** Token bucket on sending. Default 5 reactions of allowance refilling at 2/second. */
   rate?: RateLimit;
   /**
    * Window in which the same emoji from *different* participants gathers into one growing
@@ -25,21 +28,36 @@ export interface ReactionsOptions {
   maxConcurrent?: number;
   /** reactions waiting to be released; anything past this is dropped */
   maxQueue?: number;
-  /** how long a particle lives, picked at random from the range */
+  /** how long a particle lives, picked at random from the range. Default `[2000, 3500]` */
   durationMs?: [number, number];
+  /** how often expired particles are collected. Default 250 */
   sweepMs?: number;
+  /** `false` mutes sending and receiving until `setEnabled(true)`. Default `true` */
   enabled?: boolean;
+  /** Called instead of `console.error` when a transport or a subscriber throws. */
   onError?: (error: unknown) => void;
 }
 
 export interface ReactionsInstance {
-  /** shows the reaction locally and sends it; false when the rate limit ate it */
+  /**
+   * Shows the reaction locally and sends it to everyone else.
+   *
+   * @returns `false` when the rate limit ate it, so the UI can flash the button.
+   */
   send: (emoji: string) => boolean;
+  /** Subscribes to snapshot changes; call the returned function to stop. */
   subscribe: (listener: () => void) => () => void;
+  /** Current particles and clusters. The reference stays stable until something changes. */
   getSnapshot: () => readonly FlyingReaction[];
-  /** feed a raw message in by hand — for transports wired outside this instance */
+  /**
+   * Feeds a message in by hand — for channels wired outside this instance, and for
+   * simulating other participants in demos and tests. The optional `senderId` is the
+   * author as the channel knows them; it wins over the id inside the payload.
+   */
   ingest: (raw: unknown, senderId?: string) => void;
+  /** Turning it off stops sending and receiving and clears the screen. */
   setEnabled: (enabled: boolean) => void;
+  /** Stops every timer, unsubscribes from the transport and closes it. */
   destroy: () => void;
 }
 
@@ -65,6 +83,22 @@ interface Window {
 
 const EMPTY: readonly FlyingReaction[] = Object.freeze([]);
 
+/**
+ * Creates a reaction stream: rate limits what goes out, gathers what comes in and
+ * exposes the particles currently on screen as a store.
+ *
+ * Rendering is a separate layer — pass the instance to `renderReactions` (vanilla DOM)
+ * or to the `<LiveReactions>` component from `/vue` or `/react`.
+ *
+ * @example
+ * const reactions = createReactions({
+ *   transport: broadcastTransport({ room: "demo" }),
+ *   selfId: currentUser.id,
+ * });
+ *
+ * renderReactions({ reactions });
+ * button.addEventListener("click", () => reactions.send("👍"));
+ */
 export function createReactions(options: ReactionsOptions): ReactionsInstance {
   const {
     transport,

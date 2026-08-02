@@ -45,6 +45,7 @@ export const REACTION_CSS = `
 }
 `;
 
+/** Injects the stylesheet once per document; safe to call from any renderer. */
 export function ensureReactionStyles(): void {
   if (typeof document === "undefined" || document.getElementById(STYLE_ID))
     return;
@@ -65,6 +66,18 @@ export function reactionStyle(reaction: FlyingReaction): Record<string, string> 
   };
 }
 
+/**
+ * Paints the reactions of an instance into an overlay and keeps it in sync.
+ *
+ * @example
+ * const renderer = renderReactions({
+ *   reactions,
+ *   label: reaction => participants[reaction.senderId]?.name,
+ * });
+ *
+ * // later
+ * renderer.destroy();
+ */
 export function renderReactions(options: RenderReactionsOptions): ReactionsRenderer {
   const { reactions, container, render, label, zIndex = 50 } = options;
 
