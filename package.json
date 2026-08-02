@@ -55,6 +55,7 @@
     "lint:fix": "eslint . --fix",
     "check:pkg": "pnpm build && publint && attw --pack . --profile esm-only",
     "play": "pnpm -F playground dev",
+    "demo:gif": "node scripts/record-demo.mjs",
     "release": "pnpm test && pnpm check:pkg && bumpp",
     "prepack": "pnpm build"
   },

@@ -2,6 +2,10 @@
 
 Google Meet-style flying emoji reactions for **any** transport. ~4 KB, zero dependencies, no SaaS.
 
+![Three participants reacting on a retro board: single reactions fly on their own, the same emoji from several people gathers into a growing balloon and then pops](https://raw.githubusercontent.com/qretro/live-reactions/main/docs/demo.gif)
+
+**[Try it live →](https://qretro.github.io/live-reactions/)** — the demo has buttons for every state (one person tapping, a balloon growing, a balloon popping, a storm), so nothing needs a second window.
+
 Works over Laravel Echo/Reverb, a raw WebSocket, `BroadcastChannel` — or a channel you already have. Ships vanilla, Vue and React bindings.
 
 ```bash
