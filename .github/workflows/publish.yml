@@ -1,0 +1,35 @@
+name: Publish
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+  # npm Trusted Publisher exchanges this token for publish rights — no NPM_TOKEN secret
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm test
+
+      - run: pnpm check:pkg
+
+      # Trusted publishing needs npm >= 11.5.1; setup-node ships the npm bundled with Node
+      - run: npm install -g npm@latest
+
+      - run: npm publish --provenance --access public
