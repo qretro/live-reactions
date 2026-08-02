@@ -260,7 +260,7 @@ describe("createReactions", () => {
     expect(snapshot.every(r => r.state === "flying")).toBe(true);
   });
 
-  it("pops the cluster early once it reaches burstAt, scattering wider", () => {
+  it("pops the cluster early once it reaches burstAt", () => {
     const { transport, emit } = mockTransport();
     const reactions = createReactions({
       transport,
@@ -278,9 +278,32 @@ describe("createReactions", () => {
     emit(reactionMessage("c", "👍"));
 
     // burst does not wait for the 10s window
-    const snapshot = reactions.getSnapshot();
-    expect(snapshot.every(r => r.state === "flying")).toBe(true);
-    expect(snapshot.some(r => Math.abs(r.drift) > 1)).toBe(true);
+    const burst = reactions.getSnapshot().filter(r => r.state === "flying" && r.emoji === "👍");
+    expect(burst.length).toBeGreaterThanOrEqual(3);
+
+    // every particle leaves from where the balloon stood, then drifts apart
+    const fromCluster = burst.slice(1);
+    expect(new Set(fromCluster.map(r => r.x)).size).toBe(1);
+  });
+
+  it("throws burst particles wider than a lone reaction drifts", () => {
+    const { transport, emit } = mockTransport();
+    const reactions = createReactions({
+      transport,
+      selfId: "me",
+      clusterMs: 10_000,
+      burstAt: 12,
+      staggerMs: 0,
+      durationMs: [10_000, 10_000],
+    });
+
+    for (let i = 0; i < 12; i++)
+      emit(reactionMessage(`user-${i}`, "👍"));
+
+    // a lone particle drifts within ±1; with twelve thrown by a burst, one going past it
+    // is all but certain — the odds of none doing so are about one in sixty thousand
+    const widest = Math.max(...reactions.getSnapshot().map(r => Math.abs(r.drift)));
+    expect(widest).toBeGreaterThan(1);
   });
 
   it("never drops a gathering cluster to make room for particles", () => {
