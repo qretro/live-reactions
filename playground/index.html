@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>live-reactions — BroadcastChannel</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body { margin: 0; font: 16px/1.5 system-ui, sans-serif; }
+      main { max-width: 40rem; margin: 0 auto; padding: 4rem 1.5rem 8rem; }
+      h1 { font-size: 1.5rem; }
+      code { background: color-mix(in srgb, currentColor 10%, transparent); padding: .1em .3em; border-radius: .2em; }
+      nav { display: flex; gap: 1rem; font-size: .9rem; }
+      #bar {
+        position: fixed; bottom: 1.5rem; left: 50%; transform: translateX(-50%);
+        display: flex; gap: .25rem; padding: .4rem .6rem; border-radius: 100px;
+        background: color-mix(in srgb, currentColor 8%, Canvas); box-shadow: 0 4px 16px rgb(0 0 0 / .15);
+      }
+      #bar button {
+        font-size: 1.4rem; line-height: 1; padding: .2rem .3rem; border: 0; border-radius: 100px;
+        background: none; cursor: pointer; transition: transform .12s;
+      }
+      #bar button:hover { transform: scale(1.25); }
+      #bar button:active { transform: scale(.95); }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>live-reactions — BroadcastChannel</h1>
+      <p>
+        Open this page in a second <strong>window of the same browser profile</strong>, put the
+        two side by side and press a reaction. Reactions travel over
+        <code>BroadcastChannel</code>, so there is no server involved — but that also draws the
+        boundary: a different browser, another Chrome profile or an incognito window will never
+        see them. For reactions across browsers there is the <a href="./ws.html">WebSocket</a> demo.
+      </p>
+      <p>
+        Hold a button down: the rate limit lets a short burst through and then goes quiet until
+        the allowance refills. The counter below shows what was accepted and what it ate.
+      </p>
+      <p>
+        Every particle is captioned with who sent it. Where they fly from is the
+        <code>origin</code> option:
+        <a href="./index.html?origin=left">left</a>,
+        <a href="./index.html?origin=center">center</a>,
+        <a href="./index.html?origin=right">right</a>,
+        <a href="./index.html?origin=random">random</a>.
+      </p>
+      <nav>
+        <a href="./ws.html">WebSocket</a>
+      </nav>
+      <p id="status" style="font-size: .85rem; opacity: .7;"></p>
+    </main>
+    <div id="bar"></div>
+    <script type="module" src="/src/broadcast.ts"></script>
+  </body>
+</html>

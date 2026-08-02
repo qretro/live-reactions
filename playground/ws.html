@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>live-reactions — WebSocket</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body { margin: 0; font: 15px/1.5 system-ui, sans-serif; }
+      header { padding: 1rem 1.5rem .5rem; }
+      h1 { font-size: 1.2rem; margin: 0 0 .25rem; }
+      .columns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; padding: 1rem 1.5rem 8rem; }
+      .column h2 { font-size: .9rem; text-transform: uppercase; letter-spacing: .04em; opacity: .7; }
+      .card {
+        background: color-mix(in srgb, currentColor 7%, Canvas); border-radius: .5rem;
+        padding: .6rem .75rem; margin-bottom: .5rem;
+      }
+      #bar {
+        position: fixed; bottom: 1.5rem; left: 50%; transform: translateX(-50%);
+        display: flex; gap: .25rem; padding: .4rem .6rem; border-radius: 100px;
+        background: color-mix(in srgb, currentColor 8%, Canvas); box-shadow: 0 4px 16px rgb(0 0 0 / .15);
+      }
+      #bar button {
+        font-size: 1.4rem; line-height: 1; padding: .2rem .3rem; border: 0; border-radius: 100px;
+        background: none; cursor: pointer; transition: transform .12s;
+      }
+      #bar button:hover { transform: scale(1.25); }
+      #bar button:active { transform: scale(.95); }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>live-reactions — WebSocket</h1>
+      <p id="status" style="font-size: .85rem; opacity: .7; margin: 0;"></p>
+    </header>
+    <div class="columns"></div>
+    <div id="bar"></div>
+    <script type="module" src="/src/ws.ts"></script>
+  </body>
+</html>

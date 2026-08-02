@@ -1,0 +1,94 @@
+{
+  "name": "live-reactions",
+  "type": "module",
+  "version": "0.1.0",
+  "packageManager": "pnpm@10.33.0",
+  "description": "Google Meet-style flying emoji reactions for any web app: send a reaction over Laravel Echo, raw WebSocket, BroadcastChannel or your own channel. Rate limiting, aggregation and TTL included. Zero dependencies, no SaaS. Vanilla, Vue and React bindings.",
+  "license": "MIT",
+  "homepage": "https://github.com/qretro/live-reactions#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/qretro/live-reactions.git"
+  },
+  "bugs": "https://github.com/qretro/live-reactions/issues",
+  "keywords": [
+    "live-reactions",
+    "reactions",
+    "emoji-reactions",
+    "flying-emoji",
+    "floating-reactions",
+    "realtime",
+    "presence",
+    "collaboration",
+    "websocket",
+    "broadcastchannel",
+    "laravel-echo",
+    "reverb",
+    "vue",
+    "react"
+  ],
+  "sideEffects": false,
+  "exports": {
+    ".": "./dist/index.mjs",
+    "./dom": "./dist/dom.mjs",
+    "./vue": "./dist/vue.mjs",
+    "./react": "./dist/react.mjs",
+    "./broadcast": "./dist/broadcast.mjs",
+    "./websocket": "./dist/websocket.mjs",
+    "./echo": "./dist/echo.mjs",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "dev": "tsdown --watch",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "check:pkg": "pnpm build && publint && attw --pack . --profile esm-only",
+    "play": "pnpm -F playground dev",
+    "release": "pnpm test && pnpm check:pkg && bumpp",
+    "prepack": "pnpm build"
+  },
+  "peerDependencies": {
+    "react": ">=18",
+    "vue": ">=3.4"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "vue": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@antfu/eslint-config": "catalog:",
+    "@arethetypeswrong/cli": "catalog:",
+    "@eslint-react/eslint-plugin": "catalog:",
+    "@playwright/test": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/ws": "catalog:",
+    "bumpp": "catalog:",
+    "eslint": "catalog:",
+    "eslint-plugin-react-hooks": "catalog:",
+    "eslint-plugin-react-refresh": "catalog:",
+    "happy-dom": "catalog:",
+    "publint": "catalog:",
+    "react": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "vue": "catalog:",
+    "ws": "catalog:"
+  }
+}

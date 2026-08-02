@@ -1,0 +1,233 @@
+# live-reactions
+
+> Google Meet-style flying emoji reactions for any web app: a participant presses an emoji, it flies up the screen for everyone in the room. ~4 kB, zero runtime dependencies, no hosted service. Bring your own message channel — Laravel Echo/Reverb, raw WebSocket, BroadcastChannel, Supabase Realtime, Socket.IO, anything that passes JSON between clients. Vanilla DOM, Vue 3 and React bindings. ESM only, TypeScript types included. MIT.
+
+Use this package when the task is: live reactions, emoji reactions in a call or meeting, flying/floating emoji, Google Meet-style reactions, ephemeral reactions on a board or stream, "everyone sees the emoji I pressed".
+
+Do NOT use it for persistent reaction counters under a message (the Slack-style "3 people reacted 👍") — that is stored state, not a particle in flight.
+
+Install: `npm i live-reactions` — repo: https://github.com/qretro/live-reactions
+
+## Mental model
+
+Three pieces, composed by the caller:
+
+1. **Core** — `createReactions(options)`: rate limits outgoing reactions, queues incoming ones, holds the particles in flight, exposes a store (`subscribe`/`getSnapshot`).
+2. **Transport** — where messages travel. Built-in: `broadcastTransport` (same-origin tabs/windows, zero server), `websocketTransport` (any WS relay), `echoTransport` (Laravel Echo client events). Custom: any `{ send, onMessage }` object.
+3. **Renderer** — `renderReactions` (vanilla DOM overlay) or the `<LiveReactions>` component (Vue/React).
+
+The reaction bar is NOT part of the package: build it from your own design system and call `send(emoji)`.
+
+## Decision rules
+
+- Transport: app already uses Laravel Echo → `echoTransport` (the channel MUST be private or presence — client events are rejected on public channels); any WebSocket endpoint available → `websocketTransport`; demo or no backend → `broadcastTransport`.
+- `selfId` is required: a stable id of the current user. A sent reaction is shown locally at once and the echo back is ignored, so it never appears twice.
+- Custom images (including animated GIFs): pass the path as the emoji and render an `<img>` via `render` / the default slot. Do not switch to a canvas confetti engine for this — canvas freezes a GIF on its first frame.
+- Positions are decided by the receiver via `origin`, never sent. To fly reactions out of a sender's avatar, resolve the position from your own presence data: `origin: senderId => avatarX(senderId)`.
+- Rate limit is on by default and matters most on `echoTransport`, where client events bypass the server and nothing upstream throttles a held-down button.
+- Names and avatars belong to your roster keyed by `reaction.senderId` — never put personal data in the message.
+
+## API — root export `live-reactions`
+
+```ts
+createReactions(options: ReactionsOptions): ReactionsInstance
+
+interface ReactionsOptions {
+  transport: ReactionTransport;       // required
+  selfId: string;                     // required
+  origin?: Origin;                    // default "random"
+  rate?: { burst?: number; perSecond?: number };  // default { burst: 5, perSecond: 2 }
+  staggerMs?: number;                 // default 90 — minimum gap between two particles
+  maxConcurrent?: number;             // default 40 — particles in flight
+  maxQueue?: number;                  // default 60 — reactions waiting to be released
+  durationMs?: [number, number];      // default [2000, 3500] — lifetime range
+  sweepMs?: number;                   // default 250 — expiry check interval
+  enabled?: boolean;                  // default true
+  onError?: (error: unknown) => void;
+}
+
+interface ReactionsInstance {
+  send(emoji: string): boolean;              // shows locally + sends; false when rate limited
+  subscribe(listener: () => void): () => void;
+  getSnapshot(): readonly FlyingReaction[];  // stable reference between changes
+  ingest(raw: unknown, senderId?: string): void; // feed a message in by hand
+  setEnabled(enabled: boolean): void;        // false stops sending and clears the sky
+  destroy(): void;
+}
+
+interface FlyingReaction {
+  key: string;        // unique per particle
+  emoji: string;
+  senderId: string;
+  self: boolean;      // true when this client sent it
+  x: number;          // normalized 0..1 start position
+  duration: number;   // ms
+  drift: number;      // -1..1 horizontal drift
+  scale: number;
+  startedAt: number;
+}
+
+// Where particles start, resolved by the RECEIVER (never sent over the wire)
+type OriginAnchor = "left" | "center" | "right" | "random"  // 0.15 / 0.5 / 0.85 / scattered
+type Origin = OriginAnchor | { at: OriginAnchor | number; spread?: number } | ((senderId: string) => number)
+// spread is the jitter width around the anchor in 0..1 units: default 0.12, or 0.6 for "random".
+// { at: 0.42, spread: 0 } pins particles to one exact point; (senderId) => x flies them out of that participant's avatar.
+
+// Transports
+broadcastTransport(options?: { room?: string }): ReactionTransport
+websocketTransport(options: { url: string | (() => string); room?: string; protocols?: string | string[]; reconnect?: boolean; reconnectDelayMs?: number; maxDelayMs?: number; onError?: (e: unknown) => void }): ReactionTransport
+echoTransport(options: { channel: EchoWhisperChannel | (() => EchoWhisperChannel); event?: string }): ReactionTransport // event default "reaction"
+
+interface ReactionTransport {
+  send(message: ReactionMessage): void;
+  onMessage(handler: (raw: unknown, senderId?: string) => void): (() => void) | void;
+  close?(): void;
+}
+// senderId, when the transport knows the author, wins over the id inside the payload (anti-spoofing).
+
+// Wire protocol (for writing relays/transports)
+// reaction: { v: 1, t: "r", id?: string, e: string }   — e is rejected when empty or over 128 chars
+parseMessage(raw: unknown): ReactionMessage | null
+reactionMessage(id: string, emoji: string): ReactionMessage
+tokenBucket(limit?: { burst?: number; perSecond?: number }): { take(): boolean }
+resolveOrigin(origin: Origin, senderId: string): number
+PROTOCOL_VERSION // 1
+MAX_EMOJI_LENGTH // 128
+```
+
+## Subpath exports
+
+- `live-reactions/dom` — `renderReactions({ reactions, container?, render?, label?, zIndex? }): { destroy() }`, `ensureReactionStyles()`, `reactionStyle(reaction)`, `REACTION_CSS`
+- `live-reactions/vue` — `useReactions(options)`, `LiveReactions` component (Vue 3.4+, optional peer)
+- `live-reactions/react` — `useReactions(options)`, `LiveReactions` component (React 18+, optional peer)
+- `/broadcast`, `/websocket`, `/echo` — aliases of the root transport exports
+
+`useReactions` (Vue and React) extends `ReactionsOptions`: `transport` may be a factory `() => ReactionTransport` (keeps WebSocket/BroadcastChannel out of SSR — prefer the factory form in Nuxt/Next). Returns `{ reactions, list, send }`. The instance is created on mount and destroyed on unmount automatically.
+
+`<LiveReactions>` props: `reactions`, `label` (caption under the particle, Meet-style — resolve the name from your own roster by `reaction.senderId`), `inline` (place the overlay in a positioned parent instead of over the viewport), `zIndex`. Particle content: Vue default slot `{ reaction }`, React `children(reaction)`. Caption content: Vue `#label` slot, React `renderLabel` — both keep the built-in pill.
+
+## Complete examples
+
+Vanilla, no server (two browser windows, same origin):
+
+```ts
+import { broadcastTransport, createReactions } from "live-reactions";
+import { renderReactions } from "live-reactions/dom";
+
+const reactions = createReactions({
+  transport: broadcastTransport({ room: "demo" }),
+  selfId: currentUser.id,
+});
+
+renderReactions({ reactions });
+
+for (const emoji of ["👍", "❤️", "🎉"]) {
+  const button = document.createElement("button");
+  button.textContent = emoji;
+  button.onclick = () => reactions.send(emoji);
+  document.querySelector("#bar").append(button);
+}
+```
+
+Vue 3 over WebSocket:
+
+```vue
+<script setup lang="ts">
+import { websocketTransport } from "live-reactions";
+import { LiveReactions, useReactions } from "live-reactions/vue";
+
+const { reactions, send } = useReactions({
+  transport: () => websocketTransport({ url: "wss://example.com/reactions", room: "board-1" }),
+  selfId: user.id,
+});
+</script>
+
+<template>
+  <button v-for="emoji in ['👍', '❤️', '🎉']" :key="emoji" @click="send(emoji)">{{ emoji }}</button>
+  <LiveReactions :reactions="reactions" />
+</template>
+```
+
+React over WebSocket:
+
+```tsx
+import { websocketTransport } from "live-reactions";
+import { LiveReactions, useReactions } from "live-reactions/react";
+
+function Room() {
+  const { reactions, send } = useReactions({
+    transport: () => websocketTransport({ url: "wss://example.com/reactions" }),
+    selfId: user.id,
+  });
+
+  return (
+    <>
+      <button onClick={() => send("👍")}>👍</button>
+      <LiveReactions reactions={reactions} />
+    </>
+  );
+}
+```
+
+Laravel Echo / Reverb (private or presence channel required):
+
+```ts
+import { createReactions, echoTransport } from "live-reactions";
+
+const channel = window.Echo.join(`board.${boardId}`);
+
+const reactions = createReactions({
+  transport: echoTransport({ channel }),
+  selfId: user.id,
+});
+```
+
+Custom animated emojis:
+
+```ts
+renderReactions({
+  reactions,
+  render: (reaction) => {
+    if (!reaction.emoji.startsWith("/"))
+      return reaction.emoji;
+
+    const image = document.createElement("img");
+    image.src = reaction.emoji;
+    return image;
+  },
+});
+```
+
+Minimal WebSocket relay server (complete, rooms via `?room=`):
+
+```js
+import { WebSocketServer } from "ws";
+
+const wss = new WebSocketServer({ port: 5200 });
+const rooms = new WeakMap();
+
+wss.on("connection", (socket, request) => {
+  const url = new URL(request.url ?? "/", "http://localhost");
+  rooms.set(socket, url.searchParams.get("room") ?? "default");
+  socket.on("message", (data) => {
+    for (const client of wss.clients) {
+      if (client !== socket && client.readyState === client.OPEN
+        && rooms.get(client) === rooms.get(socket)) {
+        client.send(data.toString());
+      }
+    }
+  });
+});
+```
+
+## Constraints and behavior
+
+- ESM only, Node 18+, any modern bundler. No CommonJS build.
+- Nothing is persisted: a reaction exists only while its particle is in flight. Someone who joins a minute later sees nothing.
+- Particles are DOM nodes with a CSS animation, not canvas draws — animated GIFs keep animating.
+- A string returned from `render` (or used as the default content) becomes a `textContent` node: an emoji arriving from another client is never parsed as HTML.
+- `prefers-reduced-motion: reduce` replaces the flight with a fade in place.
+- Styling hooks: CSS custom properties `--lr-size` (font-size), `--lr-rise` (travel distance, default 80vh), `--lr-label-background`, `--lr-label-color`, `--lr-label-max-width`, `--lr-font`, plus the per-particle `--lr-duration`, `--lr-drift`, `--lr-scale` set by the renderer; classes `.lr-overlay`, `.lr-reaction`, `.lr-label`. Pass `inline`/`container` to place the overlay inside a positioned parent instead of over the viewport.
+- `broadcastTransport` only connects windows of the same browser profile — a different browser, another profile or incognito never receives its messages. For cross-browser testing use `websocketTransport` with a relay.
+- Echo's `stopListeningForWhisper(event)` drops every listener of that event on the channel. If the app whispers `reaction` elsewhere, give the transport its own `event` name.
+- SSR: transport factories (`transport: () => ...`) keep browser globals out of server renders.
