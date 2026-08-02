@@ -22,6 +22,14 @@
       }
       #bar button:hover { transform: scale(1.25); }
       #bar button:active { transform: scale(.95); }
+      h2 { font-size: 1rem; margin-bottom: .25rem; }
+      #scenarios { display: flex; flex-wrap: wrap; gap: .4rem; }
+      #scenarios button {
+        font: inherit; font-size: .85rem; padding: .3rem .7rem; border-radius: 100px; cursor: pointer;
+        border: 1px solid color-mix(in srgb, currentColor 25%, transparent); background: none; color: inherit;
+      }
+      #scenarios button:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+      #status { font-variant-numeric: tabular-nums; }
     </style>
   </head>
   <body>
@@ -46,6 +54,17 @@
         <a href="./index.html?origin=right">right</a>,
         <a href="./index.html?origin=random">random</a>.
       </p>
+
+      <h2>Simulate</h2>
+      <p>
+        These buttons feed messages in as if other participants had sent them, so every
+        state is reachable in one window. Identical emojis pile into one cluster that
+        grows and then pops — Meet's emoji balloon. Turn it off with
+        <a href="./index.html?cluster=0">?cluster=0</a>, or pop it sooner with
+        <a href="./index.html?burst-at=3">?burst-at=3</a>.
+      </p>
+      <div id="scenarios"></div>
+
       <nav>
         <a href="./ws.html">WebSocket</a>
       </nav>

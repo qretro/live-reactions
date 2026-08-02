@@ -13,7 +13,13 @@ export interface ReactionTransport {
   close?: () => void;
 }
 
-/** A reaction currently in flight. Everything the renderer needs is on it. */
+/**
+ * `gathering` — identical reactions are piling up into one growing cluster;
+ * `flying` — a particle on its way up, either released from a cluster or sent alone.
+ */
+export type ReactionState = "gathering" | "flying";
+
+/** A reaction currently on screen. Everything the renderer needs is on it. */
 export interface FlyingReaction {
   key: string;
   emoji: string;
@@ -28,4 +34,7 @@ export interface FlyingReaction {
   drift: number;
   scale: number;
   startedAt: number;
+  state: ReactionState;
+  /** how many reactions a gathering cluster holds; always 1 once it is flying */
+  count: number;
 }

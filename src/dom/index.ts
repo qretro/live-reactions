@@ -26,6 +26,7 @@ export const REACTION_CSS = `
 .lr-overlay{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .lr-overlay[data-fixed=true]{position:fixed}
 .lr-reaction{position:absolute;bottom:0;display:flex;flex-direction:column;align-items:center;gap:4px;line-height:1;font-size:var(--lr-size,2rem);will-change:transform,opacity;animation:lr-float var(--lr-duration,3000ms) ease-out forwards}
+.lr-reaction[data-state=gathering]{animation:lr-gather 900ms ease-in-out infinite}
 .lr-reaction img{display:block;width:1em;height:1em;object-fit:contain}
 .lr-label{max-width:var(--lr-label-max-width,140px);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:2px 7px;border-radius:100px;font:600 11px/1.3 var(--lr-font,system-ui,sans-serif);color:var(--lr-label-color,#fff);background:var(--lr-label-background,rgba(0,0,0,.55))}
 @keyframes lr-float{
@@ -33,8 +34,13 @@ export const REACTION_CSS = `
 12%{transform:translate(-50%,-20px) scale(var(--lr-scale,1));opacity:1}
 100%{transform:translate(calc(-50% + var(--lr-drift,0px)),calc(-1 * var(--lr-rise,80vh))) scale(var(--lr-scale,1));opacity:0}
 }
+@keyframes lr-gather{
+0%,100%{transform:translate(-50%,-22px) scale(var(--lr-scale,1)) rotate(-3deg)}
+50%{transform:translate(-50%,-28px) scale(calc(var(--lr-scale,1) * 1.06)) rotate(3deg)}
+}
 @media (prefers-reduced-motion:reduce){
 .lr-reaction{animation-name:lr-hold}
+.lr-reaction[data-state=gathering]{animation:none;transform:translate(-50%,-22px) scale(var(--lr-scale,1))}
 @keyframes lr-hold{0%{transform:translate(-50%,-20px) scale(var(--lr-scale,1));opacity:0}15%,70%{opacity:1}100%{transform:translate(-50%,-20px) scale(var(--lr-scale,1));opacity:0}}
 }
 `;
@@ -75,6 +81,28 @@ export function renderReactions(options: RenderReactionsOptions): ReactionsRende
   const nodes = new Map<string, HTMLElement>();
   let frame: number | null = null;
 
+  /** Keeps the caption in step with a cluster that is still growing (for example "Ann +4"). */
+  const syncCaption = (node: HTMLElement, reaction: FlyingReaction): void => {
+    const caption = label?.(reaction);
+    const pill = node.querySelector<HTMLElement>(".lr-label");
+
+    if (!caption) {
+      pill?.remove();
+      return;
+    }
+
+    if (pill) {
+      if (pill.textContent !== caption)
+        pill.textContent = caption;
+      return;
+    }
+
+    const created = document.createElement("span");
+    created.className = "lr-label";
+    created.textContent = caption;
+    node.append(created);
+  };
+
   const paint = (): void => {
     frame = null;
 
@@ -82,11 +110,20 @@ export function renderReactions(options: RenderReactionsOptions): ReactionsRende
 
     for (const reaction of reactions.getSnapshot()) {
       seen.add(reaction.key);
-      if (nodes.has(reaction.key))
+
+      const existing = nodes.get(reaction.key);
+      if (existing) {
+        // A gathering cluster keeps growing in place: scale, count and caption follow it.
+        existing.style.setProperty("--lr-scale", reaction.scale.toFixed(2));
+        existing.dataset.count = String(reaction.count);
+        syncCaption(existing, reaction);
         continue;
+      }
 
       const node = document.createElement("div");
       node.className = "lr-reaction";
+      node.dataset.state = reaction.state;
+      node.dataset.count = String(reaction.count);
       for (const [property, value] of Object.entries(reactionStyle(reaction)))
         node.style.setProperty(property, value);
 
@@ -97,13 +134,7 @@ export function renderReactions(options: RenderReactionsOptions): ReactionsRende
       else body.append(content);
       node.append(body);
 
-      const caption = label?.(reaction);
-      if (caption) {
-        const pill = document.createElement("span");
-        pill.className = "lr-label";
-        pill.textContent = caption;
-        node.append(pill);
-      }
+      syncCaption(node, reaction);
 
       nodes.set(reaction.key, node);
       overlay.append(node);

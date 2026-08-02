@@ -43,7 +43,7 @@ describe("createReactions", () => {
 
   it("shows a sent reaction locally and puts it on the wire", () => {
     const { transport, sent } = mockTransport();
-    const reactions = createReactions({ transport, selfId: "me" });
+    const reactions = createReactions({ transport, selfId: "me", clusterMs: 0 });
 
     expect(reactions.send("👍")).toBe(true);
 
@@ -101,7 +101,7 @@ describe("createReactions", () => {
 
   it("staggers a burst instead of releasing it at once", () => {
     const { transport, emit } = mockTransport();
-    const reactions = createReactions({ transport, selfId: "me", staggerMs: 100 });
+    const reactions = createReactions({ transport, selfId: "me", staggerMs: 100, clusterMs: 0 });
 
     emit(reactionMessage("a", "👍"));
     emit(reactionMessage("b", "👍"));
@@ -122,6 +122,7 @@ describe("createReactions", () => {
       transport,
       selfId: "me",
       staggerMs: 100,
+      clusterMs: 0,
       maxQueue: 2,
       durationMs: [10_000, 10_000],
     });
@@ -136,7 +137,7 @@ describe("createReactions", () => {
 
   it("keeps particles in flight only for their duration", () => {
     const { transport, emit } = mockTransport();
-    const reactions = createReactions({ transport, selfId: "me", durationMs: [1000, 1000] });
+    const reactions = createReactions({ transport, selfId: "me", clusterMs: 0, durationMs: [1000, 1000] });
 
     emit(reactionMessage("them", "👍"));
     expect(reactions.getSnapshot()).toHaveLength(1);
@@ -154,6 +155,7 @@ describe("createReactions", () => {
       transport,
       selfId: "me",
       staggerMs: 0,
+      clusterMs: 0,
       maxConcurrent: 3,
       durationMs: [10_000, 10_000],
     });
@@ -188,6 +190,158 @@ describe("createReactions", () => {
     emit(reactionMessage("them", "🎉"));
     expect(reactions.getSnapshot()).toHaveLength(0);
     expect(sent).toHaveLength(1);
+  });
+
+  it("builds a balloon once a second participant joins in", () => {
+    const { transport, emit } = mockTransport();
+    const reactions = createReactions({ transport, selfId: "me", clusterMs: 700, burstAt: 5 });
+
+    emit(reactionMessage("a", "👍"));
+    expect(reactions.getSnapshot().map(r => r.state)).toEqual(["flying"]);
+
+    emit(reactionMessage("b", "👍"));
+    emit(reactionMessage("c", "👍"));
+
+    const cluster = reactions.getSnapshot().find(r => r.state === "gathering");
+    expect(cluster).toMatchObject({ emoji: "👍", count: 3 });
+    expect(cluster!.scale).toBeGreaterThan(1);
+  });
+
+  it("does not build a balloon when one person taps repeatedly", () => {
+    const { transport, emit } = mockTransport();
+    const reactions = createReactions({
+      transport,
+      selfId: "me",
+      clusterMs: 700,
+      staggerMs: 0,
+      burstAt: 3,
+      durationMs: [10_000, 10_000],
+    });
+
+    for (let i = 0; i < 4; i++)
+      emit(reactionMessage("a", "👍"));
+
+    const snapshot = reactions.getSnapshot();
+    expect(snapshot).toHaveLength(4);
+    expect(snapshot.every(r => r.state === "flying")).toBe(true);
+  });
+
+  it("keeps a cluster per emoji", () => {
+    const { transport, emit } = mockTransport();
+    const reactions = createReactions({ transport, selfId: "me" });
+
+    emit(reactionMessage("a", "👍"));
+    emit(reactionMessage("b", "🎉"));
+    emit(reactionMessage("c", "👍"));
+    emit(reactionMessage("d", "🎉"));
+
+    const clusters = reactions.getSnapshot().filter(r => r.state === "gathering");
+    expect(clusters.map(r => [r.emoji, r.count])).toEqual([["👍", 2], ["🎉", 2]]);
+  });
+
+  it("lets a cluster go once its window ends", () => {
+    const { transport, emit } = mockTransport();
+    const reactions = createReactions({
+      transport,
+      selfId: "me",
+      clusterMs: 700,
+      staggerMs: 0,
+      durationMs: [10_000, 10_000],
+    });
+
+    emit(reactionMessage("a", "👍"));
+    emit(reactionMessage("b", "👍"));
+    expect(reactions.getSnapshot().filter(r => r.state === "gathering")).toHaveLength(1);
+
+    vi.advanceTimersByTime(700);
+
+    const snapshot = reactions.getSnapshot();
+    expect(snapshot).toHaveLength(3);
+    expect(snapshot.every(r => r.state === "flying")).toBe(true);
+  });
+
+  it("pops the cluster early once it reaches burstAt, scattering wider", () => {
+    const { transport, emit } = mockTransport();
+    const reactions = createReactions({
+      transport,
+      selfId: "me",
+      clusterMs: 10_000,
+      burstAt: 3,
+      staggerMs: 0,
+      durationMs: [10_000, 10_000],
+    });
+
+    emit(reactionMessage("a", "👍"));
+    emit(reactionMessage("b", "👍"));
+    expect(reactions.getSnapshot().some(r => r.state === "gathering")).toBe(true);
+
+    emit(reactionMessage("c", "👍"));
+
+    // burst does not wait for the 10s window
+    const snapshot = reactions.getSnapshot();
+    expect(snapshot.every(r => r.state === "flying")).toBe(true);
+    expect(snapshot.some(r => Math.abs(r.drift) > 1)).toBe(true);
+  });
+
+  it("never drops a gathering cluster to make room for particles", () => {
+    const { transport, emit } = mockTransport();
+    const reactions = createReactions({
+      transport,
+      selfId: "me",
+      clusterMs: 10_000,
+      burstAt: 100,
+      staggerMs: 0,
+      maxConcurrent: 3,
+      durationMs: [10_000, 10_000],
+    });
+
+    emit(reactionMessage("a", "👍"));
+    emit(reactionMessage("b", "👍"));
+
+    for (let i = 0; i < 8; i++)
+      emit(reactionMessage(`user-${i}`, `e${i}`));
+
+    vi.advanceTimersByTime(100);
+
+    const snapshot = reactions.getSnapshot();
+    expect(snapshot.filter(r => r.state === "gathering").map(r => r.emoji)).toEqual(["👍"]);
+    expect(snapshot.filter(r => r.state === "flying").length).toBeLessThanOrEqual(3);
+  });
+
+  it("stops opening clusters past maxConcurrent and flies the rest as particles", () => {
+    const { transport, emit } = mockTransport();
+    const reactions = createReactions({
+      transport,
+      selfId: "me",
+      clusterMs: 10_000,
+      staggerMs: 0,
+      maxConcurrent: 4,
+      durationMs: [10_000, 10_000],
+    });
+
+    for (let i = 0; i < 12; i++) {
+      emit(reactionMessage(`one-${i}`, `e${i}`));
+      emit(reactionMessage(`two-${i}`, `e${i}`));
+    }
+
+    vi.advanceTimersByTime(100);
+
+    expect(reactions.getSnapshot().filter(r => r.state === "gathering")).toHaveLength(4);
+  });
+
+  it("starts a fresh cluster after the previous one let go", () => {
+    const { transport, emit } = mockTransport();
+    const reactions = createReactions({ transport, selfId: "me", clusterMs: 700, staggerMs: 0 });
+
+    emit(reactionMessage("a", "👍"));
+    emit(reactionMessage("b", "👍"));
+    vi.advanceTimersByTime(700);
+    expect(reactions.getSnapshot().filter(r => r.state === "gathering")).toHaveLength(0);
+
+    emit(reactionMessage("c", "👍"));
+    emit(reactionMessage("d", "👍"));
+
+    expect(reactions.getSnapshot().filter(r => r.state === "gathering")).toHaveLength(1);
   });
 
   it("notifies subscribers and stops after destroy", () => {
